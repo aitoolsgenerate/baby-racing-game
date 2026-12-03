@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
-  ChevronUp,
+  ArrowUp,
   Coins,
   Flame,
   Pause,
@@ -37,6 +37,118 @@ function ordinalLabel(pos: number): { num: string; suffix: string; color: string
   return { num: String(pos), suffix: 'TH', color: 'text-sky-300' };
 }
 
+interface TouchHoldButtonProps {
+  controlKey: keyof TouchInputState;
+  label: string;
+  ariaLabel: string;
+  className: string;
+  pressedClassName: string;
+  idleClassName: string;
+  isPressed: boolean;
+  onStateChange: (key: keyof TouchInputState, active: boolean) => void;
+  children: React.ReactNode;
+}
+
+const TouchHoldButton: React.FC<TouchHoldButtonProps> = ({
+  controlKey,
+  label,
+  ariaLabel,
+  className,
+  pressedClassName,
+  idleClassName,
+  isPressed,
+  onStateChange,
+  children,
+}) => {
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const activeIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const el = btnRef.current;
+    if (!el) return;
+
+    const activeIds = activeIdsRef.current;
+
+    const syncState = () => {
+      onStateChange(controlKey, activeIds.size > 0);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        activeIds.add(`t:${e.changedTouches[i].identifier}`);
+      }
+      syncState();
+    };
+
+    const onTouchEndOrCancel = (e: TouchEvent) => {
+      e.preventDefault();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        activeIds.delete(`t:${e.changedTouches[i].identifier}`);
+      }
+      syncState();
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return; // Handled via non-passive touchstart for true multitouch
+      e.preventDefault();
+      activeIds.add(`p:${e.pointerId}`);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unsupported
+      }
+      syncState();
+    };
+
+    const onPointerEnd = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      activeIds.delete(`p:${e.pointerId}`);
+      syncState();
+    };
+
+    const onContextMenu = (e: MouseEvent) => e.preventDefault();
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchend', onTouchEndOrCancel, { passive: false });
+    el.addEventListener('touchcancel', onTouchEndOrCancel, { passive: false });
+    el.addEventListener('pointerdown', onPointerDown, { passive: false });
+    el.addEventListener('pointerup', onPointerEnd);
+    el.addEventListener('pointercancel', onPointerEnd);
+    el.addEventListener('lostpointercapture', onPointerEnd);
+    el.addEventListener('contextmenu', onContextMenu);
+
+    return () => {
+      activeIds.clear();
+      onStateChange(controlKey, false);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchend', onTouchEndOrCancel);
+      el.removeEventListener('touchcancel', onTouchEndOrCancel);
+      el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('pointerup', onPointerEnd);
+      el.removeEventListener('pointercancel', onPointerEnd);
+      el.removeEventListener('lostpointercapture', onPointerEnd);
+      el.removeEventListener('contextmenu', onContextMenu);
+    };
+  }, [controlKey, onStateChange]);
+
+  return (
+    <button
+      ref={btnRef}
+      type="button"
+      aria-label={ariaLabel}
+      className={`touch-control select-none flex flex-col items-center justify-center shadow-xl transition-transform duration-75 cursor-pointer ${className} ${
+        isPressed ? pressedClassName : idleClassName
+      }`}
+    >
+      {children}
+      <span className="font-display font-bold tracking-wide leading-none mt-1 whitespace-nowrap">
+        {label}
+      </span>
+    </button>
+  );
+};
+
 export const RaceHud: React.FC<RaceHudProps> = ({
   hud,
   gameMode,
@@ -49,59 +161,82 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   const posInfo = ordinalLabel(hud.position);
   const showRacers = gameMode === 'quick_race' || gameMode === 'championship';
 
-  const setTouch = (key: keyof TouchInputState, val: boolean) => {
-    touchRef.current[key] = val;
-  };
-
-  const bindTouchBtn = (key: keyof TouchInputState) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      e.preventDefault();
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      setTouch(key, true);
-    },
-    onPointerUp: (e: React.PointerEvent) => {
-      e.preventDefault();
-      setTouch(key, false);
-    },
-    onPointerCancel: () => setTouch(key, false),
-    onLostPointerCapture: () => setTouch(key, false),
+  const [pressed, setPressed] = useState<Record<keyof TouchInputState, boolean>>({
+    left: false,
+    right: false,
+    accelerate: false,
+    brake: false,
+    nitro: false,
+    drift: false,
   });
 
+  const handleTouchStateChange = useCallback(
+    (key: keyof TouchInputState, val: boolean) => {
+      touchRef.current[key] = val;
+      setPressed((prev) => (prev[key] === val ? prev : { ...prev, [key]: val }));
+    },
+    [touchRef],
+  );
+
+  useEffect(() => {
+    const clearAll = () => {
+      touchRef.current.left = false;
+      touchRef.current.right = false;
+      touchRef.current.accelerate = false;
+      touchRef.current.brake = false;
+      touchRef.current.nitro = false;
+      touchRef.current.drift = false;
+      setPressed({
+        left: false,
+        right: false,
+        accelerate: false,
+        brake: false,
+        nitro: false,
+        drift: false,
+      });
+    };
+    window.addEventListener('blur', clearAll);
+    return () => {
+      clearAll();
+      window.removeEventListener('blur', clearAll);
+    };
+  }, [touchRef]);
+
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 md:p-5">
+    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4 md:p-5">
       {/* TOP BAR */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         {/* Top-Left: Position, Lap, Timer, Coins */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 flex-wrap">
           {showRacers && (
-            <div className="px-4 py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg flex items-baseline gap-1">
-              <span className={`font-display text-3xl md:text-4xl font-bold tabular-nums ${posInfo.color}`}>
+            <div className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg flex items-baseline gap-1">
+              <span className={`font-display text-2xl sm:text-3xl md:text-4xl font-bold tabular-nums ${posInfo.color}`}>
                 {posInfo.num}
               </span>
-              <span className={`font-display text-sm font-bold ${posInfo.color}`}>
+              <span className={`font-display text-xs sm:text-sm font-bold ${posInfo.color}`}>
                 {posInfo.suffix}
               </span>
-              <span className="text-xs text-slate-400 font-semibold ml-1 tabular-nums">
+              <span className="text-[11px] sm:text-xs text-slate-400 font-semibold ml-0.5 tabular-nums">
                 / {hud.totalRacers}
               </span>
             </div>
           )}
 
           {gameMode !== 'free_drive' && gameMode !== 'coin_rush' && (
-            <div className="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Lap</div>
-              <div className="font-display text-xl font-bold text-white tabular-nums leading-tight">
-                {hud.lap} <span className="text-sm text-slate-400">/ {hud.totalLaps}</span>
+            <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg">
+              <div className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wider">Lap</div>
+              <div className="font-display text-base sm:text-xl font-bold text-white tabular-nums leading-tight">
+                {hud.lap} <span className="text-xs sm:text-sm text-slate-400">/ {hud.totalLaps}</span>
               </div>
             </div>
           )}
 
-          <div className="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg">
-            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+          <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg">
+            <div className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wider">
               {gameMode === 'coin_rush' ? 'Time Left' : 'Race Time'}
             </div>
             <div
-              className={`font-mono-num text-lg md:text-xl font-bold leading-tight ${
+              className={`font-mono-num text-sm sm:text-lg md:text-xl font-bold leading-tight ${
                 gameMode === 'coin_rush' && hud.coinRushRemainingSec <= 10
                   ? 'text-rose-400'
                   : 'text-white'
@@ -113,16 +248,22 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </div>
           </div>
 
-          <div className="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg flex items-center gap-2">
+          <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg flex items-center gap-1.5">
             <Coins className="w-4 h-4 text-amber-400" />
-            <span className="font-mono-num text-base font-bold text-amber-300">
+            <span className="font-mono-num text-sm sm:text-base font-bold text-amber-300">
               {hud.coinsCollectedInRun}
             </span>
+          </div>
+
+          {/* Compact Mobile Speed Chip (< sm) */}
+          <div className="sm:hidden px-2.5 py-1.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-lg flex items-baseline gap-1">
+            <span className="font-mono-num text-sm font-bold text-white">{hud.speedKmh}</span>
+            <span className="text-[9px] font-bold text-slate-400">KM/H</span>
           </div>
         </div>
 
         {/* Top-Right: Minimap + Pause / Audio Buttons */}
-        <div className="flex items-start gap-2.5">
+        <div className="flex items-start gap-2 shrink-0">
           {/* Live Radar Minimap */}
           <div className="hidden sm:block w-24 h-24 rounded-2xl bg-slate-900/90 border border-slate-700/80 p-1.5 shadow-lg">
             <svg viewBox="-1.25 -1.25 2.5 2.5" className="w-full h-full">
@@ -141,18 +282,18 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             </svg>
           </div>
 
-          <div className="flex items-center gap-2 pointer-events-auto">
+          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
             <button
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute Sound' : 'Mute Sound'}
-              className="w-11 h-11 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-white flex items-center justify-center shadow-lg transition-colors"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-white flex items-center justify-center shadow-lg transition-colors"
             >
               {muted ? <VolumeX className="w-5 h-5 text-rose-400" /> : <Volume2 className="w-5 h-5" />}
             </button>
             <button
               onClick={onPause}
               aria-label="Pause Game"
-              className="w-11 h-11 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-white flex items-center justify-center shadow-lg transition-colors"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-white flex items-center justify-center shadow-lg transition-colors"
             >
               <Pause className="w-5 h-5" />
             </button>
@@ -163,46 +304,87 @@ export const RaceHud: React.FC<RaceHudProps> = ({
       {/* CENTER OVERLAYS: Countdown / Lap Banner / Wrong Way */}
       <div className="flex flex-col items-center justify-center pointer-events-none">
         {hud.countdownValue > 0 && (
-          <div className="font-display text-8xl md:text-9xl font-bold text-amber-300 drop-shadow-[0_6px_0_rgba(15,23,42,0.95)] tabular-nums">
+          <div className="font-display text-7xl sm:text-8xl md:text-9xl font-bold text-amber-300 drop-shadow-[0_6px_0_rgba(15,23,42,0.95)] tabular-nums">
             {hud.countdownValue}
           </div>
         )}
         {hud.countdownValue === 0 && (
-          <div className="font-display text-7xl md:text-8xl font-bold text-emerald-400 drop-shadow-[0_6px_0_rgba(15,23,42,0.95)]">
+          <div className="font-display text-6xl sm:text-7xl md:text-8xl font-bold text-emerald-400 drop-shadow-[0_6px_0_rgba(15,23,42,0.95)]">
             GO!
           </div>
         )}
         {hud.lapBannerText && hud.countdownValue < 0 && (
-          <div className="px-6 py-2 rounded-2xl bg-slate-900/90 border border-amber-400/70 font-display text-2xl md:text-3xl font-bold text-amber-300 shadow-2xl">
+          <div className="px-5 py-2 rounded-2xl bg-slate-900/90 border border-amber-400/70 font-display text-xl sm:text-2xl md:text-3xl font-bold text-amber-300 shadow-2xl">
             {hud.lapBannerText}
           </div>
         )}
         {hud.wrongWay && (
-          <div className="mt-2 px-5 py-2 rounded-2xl bg-rose-600 border border-rose-300 font-display text-xl font-bold text-white shadow-xl">
+          <div className="mt-2 px-4 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-rose-600 border border-rose-300 font-display text-base sm:text-xl font-bold text-white shadow-xl">
             WRONG WAY! TURN AROUND
           </div>
         )}
       </div>
 
-      {/* BOTTOM BAR: Controls + Speedometer / Nitro */}
-      <div className="flex items-end justify-between gap-4">
-        {/* Left: Mobile Steer Buttons OR PC Control Hint */}
+      {/* BOTTOM BAR: 4 Driving Buttons on Bottom-Left + Speedometer & Nitro on Bottom-Right */}
+      <div className="flex items-end justify-between gap-2 sm:gap-4">
+        {/* Bottom-Left: All 4 Driving Buttons (ACCEL, LEFT, BRAKE, RIGHT) */}
         {showTouch ? (
-          <div className="flex items-center gap-3 pointer-events-auto">
-            <button
-              {...bindTouchBtn('left')}
-              aria-label="Steer Left"
-              className="touch-control w-16 h-16 rounded-2xl bg-slate-900/90 active:bg-sky-500 border-2 border-slate-600 text-white flex items-center justify-center shadow-xl"
+          <div className="flex flex-col items-center gap-1.5 sm:gap-2 pointer-events-auto pb-0.5">
+            {/* Top Row: ACCELERATE */}
+            <TouchHoldButton
+              controlKey="accelerate"
+              label="ACCEL"
+              ariaLabel="Accelerate Forward"
+              isPressed={pressed.accelerate}
+              onStateChange={handleTouchStateChange}
+              className="w-[66px] h-[64px] sm:w-[76px] sm:h-[72px] rounded-2xl sm:rounded-3xl border-2 border-b-[5px] text-[10px] sm:text-xs"
+              idleClassName="bg-emerald-500 hover:bg-emerald-400 border-emerald-200 border-b-emerald-800 text-slate-950"
+              pressedClassName="bg-emerald-300 border-white border-b-2 text-slate-950 translate-y-1 scale-95"
             >
-              <ArrowLeft className="w-8 h-8" />
-            </button>
-            <button
-              {...bindTouchBtn('right')}
-              aria-label="Steer Right"
-              className="touch-control w-16 h-16 rounded-2xl bg-slate-900/90 active:bg-sky-500 border-2 border-slate-600 text-white flex items-center justify-center shadow-xl"
-            >
-              <ArrowRight className="w-8 h-8" />
-            </button>
+              <ArrowUp className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.75]" />
+            </TouchHoldButton>
+
+            {/* Bottom Row: LEFT · BRAKE · RIGHT */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <TouchHoldButton
+                controlKey="left"
+                label="LEFT"
+                ariaLabel="Steer Left"
+                isPressed={pressed.left}
+                onStateChange={handleTouchStateChange}
+                className="w-[66px] h-[64px] sm:w-[76px] sm:h-[72px] rounded-2xl sm:rounded-3xl border-2 border-b-[5px] text-[10px] sm:text-xs"
+                idleClassName="bg-sky-500 hover:bg-sky-400 border-sky-200 border-b-sky-800 text-white"
+                pressedClassName="bg-sky-300 border-white border-b-2 text-slate-950 translate-y-1 scale-95"
+              >
+                <ArrowLeft className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.75]" />
+              </TouchHoldButton>
+
+              <TouchHoldButton
+                controlKey="brake"
+                label="BRAKE"
+                ariaLabel="Brake and Reverse"
+                isPressed={pressed.brake}
+                onStateChange={handleTouchStateChange}
+                className="w-[66px] h-[64px] sm:w-[76px] sm:h-[72px] rounded-2xl sm:rounded-3xl border-2 border-b-[5px] text-[10px] sm:text-xs"
+                idleClassName="bg-rose-500 hover:bg-rose-400 border-rose-200 border-b-rose-800 text-white"
+                pressedClassName="bg-rose-300 border-white border-b-2 text-slate-950 translate-y-1 scale-95"
+              >
+                <ArrowDown className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.75]" />
+              </TouchHoldButton>
+
+              <TouchHoldButton
+                controlKey="right"
+                label="RIGHT"
+                ariaLabel="Steer Right"
+                isPressed={pressed.right}
+                onStateChange={handleTouchStateChange}
+                className="w-[66px] h-[64px] sm:w-[76px] sm:h-[72px] rounded-2xl sm:rounded-3xl border-2 border-b-[5px] text-[10px] sm:text-xs"
+                idleClassName="bg-sky-500 hover:bg-sky-400 border-sky-200 border-b-sky-800 text-white"
+                pressedClassName="bg-sky-300 border-white border-b-2 text-slate-950 translate-y-1 scale-95"
+              >
+                <ArrowRight className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.75]" />
+              </TouchHoldButton>
+            </div>
           </div>
         ) : (
           <div className="hidden md:flex items-center gap-3 px-4 py-2 rounded-2xl bg-slate-900/85 border border-slate-700/70 text-xs font-medium text-slate-300">
@@ -216,9 +398,9 @@ export const RaceHud: React.FC<RaceHudProps> = ({
           </div>
         )}
 
-        {/* Right: Speedometer + Nitro Gauge + Optional Touch Pedals */}
-        <div className="flex items-end gap-3 ml-auto">
-          <div className="px-4 py-3 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-xl min-w-[168px]">
+        {/* Bottom-Right: Speedometer + Nitro Gauge + Nitro Boost Button */}
+        <div className="flex flex-col items-end gap-2 ml-auto">
+          <div className="hidden sm:block px-4 py-3 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-xl min-w-[164px]">
             <div className="flex items-baseline justify-between gap-3">
               <div>
                 <span className="font-mono-num text-3xl md:text-4xl font-bold text-white">
@@ -251,31 +433,19 @@ export const RaceHud: React.FC<RaceHudProps> = ({
           </div>
 
           {showTouch && (
-            <div className="flex items-end gap-2.5 pointer-events-auto">
-              <button
-                {...bindTouchBtn('brake')}
-                aria-label="Brake"
-                className="touch-control w-14 h-14 rounded-2xl bg-rose-600/90 active:bg-rose-500 border-2 border-rose-300/60 text-white flex flex-col items-center justify-center shadow-xl text-[10px] font-bold"
+            <div className="pointer-events-auto pb-0.5">
+              <TouchHoldButton
+                controlKey="nitro"
+                label={`NITRO ${hud.nitro}%`}
+                ariaLabel="Nitro Boost"
+                isPressed={pressed.nitro}
+                onStateChange={handleTouchStateChange}
+                className="w-24 h-16 sm:w-28 sm:h-18 rounded-3xl border-2 border-b-[5px] text-[10px] sm:text-xs"
+                idleClassName="bg-amber-400 hover:bg-amber-300 border-amber-100 border-b-amber-700 text-slate-950"
+                pressedClassName="bg-yellow-200 border-white border-b-2 text-slate-950 translate-y-1 scale-95"
               >
-                <ChevronDown className="w-6 h-6" />
-                <span>BRAKE</span>
-              </button>
-              <button
-                {...bindTouchBtn('nitro')}
-                aria-label="Nitro Boost"
-                className="touch-control w-14 h-16 rounded-2xl bg-sky-500/95 active:bg-amber-400 border-2 border-sky-200/70 text-white flex flex-col items-center justify-center shadow-xl text-[10px] font-bold"
-              >
-                <Flame className="w-6 h-6" />
-                <span>NITRO</span>
-              </button>
-              <button
-                {...bindTouchBtn('accelerate')}
-                aria-label="Accelerate"
-                className="touch-control w-16 h-20 rounded-2xl bg-emerald-500/95 active:bg-emerald-400 border-2 border-emerald-200/80 text-slate-950 flex flex-col items-center justify-center shadow-xl text-[11px] font-extrabold"
-              >
-                <ChevronUp className="w-7 h-7" />
-                <span>GO</span>
-              </button>
+                <Flame className="w-6 h-6 sm:w-7 sm:h-7 fill-current" />
+              </TouchHoldButton>
             </div>
           )}
         </div>

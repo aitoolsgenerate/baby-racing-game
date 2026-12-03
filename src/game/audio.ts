@@ -163,52 +163,156 @@ export class GameAudioEngine {
     this.driftGain = null;
   }
 
+  private musicNoiseBuffer: AudioBuffer | null = null;
+
+  private getMusicNoiseBuffer(): AudioBuffer | null {
+    if (!this.ctx) return null;
+    if (!this.musicNoiseBuffer) {
+      const len = Math.floor(this.ctx.sampleRate * 0.08);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this.musicNoiseBuffer = buf;
+    }
+    return this.musicNoiseBuffer;
+  }
+
   public startMusic(mode: 'menu' | 'race'): void {
     if (this.musicMode === mode && this.musicTimer !== null) return;
     this.stopMusic();
     this.musicMode = mode;
     this.musicStep = 0;
 
-    const tempoMs = mode === 'race' ? 165 : 240;
-    const menuMelody = [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33];
-    const raceMelody = [
-      523.25, 659.25, 783.99, 1046.5, 880, 783.99, 659.25, 783.99,
-      587.33, 698.46, 880, 987.77, 1046.5, 880, 783.99, 659.25,
+    // Energetic Am -> F -> C -> G arcade synthwave soundtrack
+    const tempoMs = mode === 'race' ? 132 : 190;
+
+    // 32-step catchy racing melody (0 = rest)
+    const raceLead = [
+      880.0, 0, 1046.5, 880.0, 783.99, 0, 659.25, 783.99,
+      698.46, 0, 880.0, 783.99, 698.46, 659.25, 587.33, 0,
+      523.25, 659.25, 783.99, 0, 1046.5, 987.77, 880.0, 783.99,
+      783.99, 880.0, 987.77, 0, 1174.66, 1046.5, 987.77, 783.99,
     ];
-    const bassNotes = [130.81, 130.81, 164.81, 196.0, 146.83, 146.83, 174.61, 196.0];
+
+    // Smooth chill menu groove melody (16 steps)
+    const menuLead = [
+      440.0, 0, 523.25, 659.25, 0, 587.33, 523.25, 0,
+      349.23, 0, 440.0, 523.25, 0, 493.88, 392.0, 0,
+    ];
+
+    // Driving octave bass pattern per chord bar (8 steps per chord: Am, F, C, G)
+    const chordRoots = [110.0, 87.31, 130.81, 98.0];
+    const chordPads = [
+      [220.0, 261.63, 329.63], // Am
+      [174.61, 220.0, 261.63], // F
+      [261.63, 329.63, 392.0], // C
+      [196.0, 246.94, 293.66], // G
+    ];
 
     this.musicTimer = window.setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running' || !this.musicGain || this.settings.muted) return;
       const now = this.ctx.currentTime;
-      const melody = mode === 'race' ? raceMelody : menuMelody;
-      const note = melody[this.musicStep % melody.length];
+      const step = this.musicStep % 32;
+      const chordIdx = Math.floor(step / 8);
 
-      // Lead synth pluck
-      if (this.musicStep % (mode === 'race' ? 1 : 2) === 0) {
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = mode === 'race' ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(note, now);
-        g.gain.setValueAtTime(0.08, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-        osc.connect(g);
-        g.connect(this.musicGain);
-        osc.start(now);
-        osc.stop(now + 0.2);
+      // 1. Warm filtered synth pad on start of each 8-step bar
+      if (step % 8 === 0) {
+        const padFilter = this.ctx.createBiquadFilter();
+        padFilter.type = 'lowpass';
+        padFilter.frequency.setValueAtTime(mode === 'race' ? 1150 : 850, now);
+        padFilter.connect(this.musicGain);
+
+        const dur = (tempoMs * 7.5) / 1000;
+        for (const freq of chordPads[chordIdx]) {
+          const padOsc = this.ctx.createOscillator();
+          const pg = this.ctx.createGain();
+          padOsc.type = 'sawtooth';
+          padOsc.frequency.setValueAtTime(freq, now);
+          pg.gain.setValueAtTime(0.001, now);
+          pg.gain.linearRampToValueAtTime(mode === 'race' ? 0.022 : 0.028, now + 0.08);
+          pg.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          padOsc.connect(pg);
+          pg.connect(padFilter);
+          padOsc.start(now);
+          padOsc.stop(now + dur + 0.03);
+        }
       }
 
-      // Bouncy bass on even beats
-      if (this.musicStep % 2 === 0) {
+      // 2. Melodic synth lead
+      const leadNotes = mode === 'race' ? raceLead : menuLead;
+      const leadFreq = leadNotes[this.musicStep % leadNotes.length];
+      if (leadFreq > 0) {
+        const osc = this.ctx.createOscillator();
+        const leadFilter = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = mode === 'race' ? 'square' : 'triangle';
+        osc.frequency.setValueAtTime(leadFreq, now);
+        leadFilter.type = 'lowpass';
+        leadFilter.frequency.setValueAtTime(mode === 'race' ? 2400 : 1600, now);
+        g.gain.setValueAtTime(mode === 'race' ? 0.052 : 0.065, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (mode === 'race' ? 0.16 : 0.24));
+        osc.connect(leadFilter);
+        leadFilter.connect(g);
+        g.connect(this.musicGain);
+        osc.start(now);
+        osc.stop(now + (mode === 'race' ? 0.18 : 0.26));
+      }
+
+      // 3. Punchy synthwave octave bassline
+      const rootFreq = chordRoots[chordIdx];
+      const playBass = mode === 'race' || step % 2 === 0;
+      if (playBass) {
         const bass = this.ctx.createOscillator();
+        const bassFilter = this.ctx.createBiquadFilter();
         const bg = this.ctx.createGain();
-        bass.type = 'triangle';
-        bass.frequency.setValueAtTime(bassNotes[Math.floor(this.musicStep / 2) % bassNotes.length], now);
-        bg.gain.setValueAtTime(0.11, now);
-        bg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        bass.connect(bg);
+        const octave = mode === 'race' && step % 2 === 1 ? 2 : 1;
+        bass.type = 'sawtooth';
+        bass.frequency.setValueAtTime(rootFreq * octave, now);
+        bassFilter.type = 'lowpass';
+        bassFilter.frequency.setValueAtTime(mode === 'race' ? 460 : 340, now);
+        bg.gain.setValueAtTime(mode === 'race' ? 0.085 : 0.075, now);
+        bg.gain.exponentialRampToValueAtTime(0.001, now + (mode === 'race' ? 0.12 : 0.21));
+        bass.connect(bassFilter);
+        bassFilter.connect(bg);
         bg.connect(this.musicGain);
         bass.start(now);
-        bass.stop(now + 0.23);
+        bass.stop(now + (mode === 'race' ? 0.13 : 0.22));
+      }
+
+      // 4. Driving arcade kick & crisp hi-hat (especially energetic in race mode)
+      if (step % 4 === 0) {
+        const kick = this.ctx.createOscillator();
+        const kg = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(125, now);
+        kick.frequency.exponentialRampToValueAtTime(42, now + 0.09);
+        kg.gain.setValueAtTime(mode === 'race' ? 0.14 : 0.08, now);
+        kg.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        kick.connect(kg);
+        kg.connect(this.musicGain);
+        kick.start(now);
+        kick.stop(now + 0.12);
+      }
+
+      if ((mode === 'race' && step % 2 === 1) || (mode === 'menu' && step % 4 === 2)) {
+        const noiseBuf = this.getMusicNoiseBuffer();
+        if (noiseBuf) {
+          const hat = this.ctx.createBufferSource();
+          hat.buffer = noiseBuf;
+          const hp = this.ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(5500, now);
+          const hg = this.ctx.createGain();
+          hg.gain.setValueAtTime(mode === 'race' ? 0.035 : 0.018, now);
+          hg.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+          hat.connect(hp);
+          hp.connect(hg);
+          hg.connect(this.musicGain);
+          hat.start(now);
+          hat.stop(now + 0.05);
+        }
       }
 
       this.musicStep++;

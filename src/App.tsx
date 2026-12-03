@@ -112,13 +112,20 @@ export default function App() {
 
   useEffect(() => {
     const checkTouch = () => {
-      setIsTouchDevice(
-        window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768,
-      );
+      const hasTouch =
+        'ontouchstart' in window ||
+        navigator.maxTouchPoints > 0 ||
+        window.matchMedia('(pointer: coarse)').matches;
+      setIsTouchDevice(hasTouch || window.innerWidth <= 1024);
     };
     checkTouch();
+    const preventZoom = (e: Event) => e.preventDefault();
     window.addEventListener('resize', checkTouch);
-    return () => window.removeEventListener('resize', checkTouch);
+    document.addEventListener('gesturestart', preventZoom, { passive: false });
+    return () => {
+      window.removeEventListener('resize', checkTouch);
+      document.removeEventListener('gesturestart', preventZoom);
+    };
   }, []);
 
   const handleRaceFinish = useCallback((payload: RaceResultsPayload) => {
@@ -180,6 +187,7 @@ export default function App() {
       onHudUpdate: (snapshot) => setHud(snapshot),
       onRaceFinish: handleRaceFinish,
     });
+    engine.touchInput = touchFallbackRef.current;
     engineRef.current = engine;
 
     const car = getCarById(save.selectedCarId);
@@ -226,7 +234,7 @@ export default function App() {
       // Ensure selected car is owned
       const activeCarId = save.unlockedCars.includes(save.selectedCarId)
         ? save.selectedCarId
-        : 'red_super';
+        : 'honda_city_black';
       const car = getCarById(activeCarId);
 
       setResults(null);
@@ -603,7 +611,7 @@ export default function App() {
           gameMode={gameMode}
           muted={save.audio.muted}
           showTouch={showTouchControls}
-          touchRef={engineRef.current ? { current: engineRef.current.touchInput } : touchFallbackRef}
+          touchRef={touchFallbackRef}
           onPause={() => {
             audioRef.current?.playClick();
             engineRef.current?.setPaused(true);

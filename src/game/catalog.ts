@@ -1,6 +1,7 @@
 import { CarSpec, TrackSpec } from './types';
 
 export const PAINT_SWATCHES = [
+  { name: 'Midnight Black', hex: '#111827' },
   { name: 'Racing Red', hex: '#ef4444' },
   { name: 'Cobalt Blue', hex: '#2563eb' },
   { name: 'Sunburst Yellow', hex: '#facc15' },
@@ -25,6 +26,20 @@ export const HELMET_SWATCHES = [
 ];
 
 export const CARS_CATALOG: CarSpec[] = [
+  {
+    id: 'honda_city_black',
+    name: 'Honda City RS (Black)',
+    tagline: 'Sleek Crystal Black sedan with chrome wing grille & turbo tune',
+    bodyStyle: 'honda_city',
+    defaultColor: '#111827',
+    accentColor: '#e2e8f0',
+    driverName: 'Driver Zayn',
+    driverSuitColor: '#1e293b',
+    driverHelmetColor: '#ffffff',
+    skinTone: '#f5c6a5',
+    cost: 0,
+    stats: { speed: 84, accel: 82, handling: 86, nitro: 84 },
+  },
   {
     id: 'red_super',
     name: 'Red Super Racing Car',

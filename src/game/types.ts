@@ -23,6 +23,7 @@ export type TrackId =
   | 'snow_mountain';
 
 export type CarBodyStyle =
+  | 'honda_city'
   | 'super'
   | 'sports'
   | 'lambo'
@@ -94,6 +95,9 @@ export interface AudioSettings {
 export interface ControlSettings {
   showTouchControls: 'auto' | 'always' | 'off';
   cameraDistance: 'close' | 'medium' | 'far';
+  controlsDefaultedV2?: boolean;
+  hondaCityDefaulted?: boolean;
+  whiteHelmetDefaulted?: boolean;
 }
 
 export interface SaveData {

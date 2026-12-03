@@ -41,6 +41,7 @@ export function buildBabyCarModel(
   const isGolden = spec.bodyStyle === 'golden';
   const isLambo = spec.bodyStyle === 'lambo';
   const isPink = spec.bodyStyle === 'pink_cute';
+  const isHondaCity = spec.bodyStyle === 'honda_city';
 
   const wheelRadius = isMonster ? 0.64 : isFiretruck ? 0.48 : 0.42;
   const wheelWidth = isMonster ? 0.48 : 0.32;
@@ -62,10 +63,10 @@ export function buildBabyCarModel(
   // Materials with strong roughness/metalness contrast
   const paintMaterial = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(bodyColor),
-    metalness: isGolden ? 0.85 : 0.35,
-    roughness: isGolden ? 0.16 : 0.22,
+    metalness: isGolden ? 0.85 : isHondaCity ? 0.58 : 0.35,
+    roughness: isGolden ? 0.16 : isHondaCity ? 0.14 : 0.22,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    clearcoatRoughness: isHondaCity ? 0.04 : 0.08,
   });
 
   const accentMaterial = new THREE.MeshStandardMaterial({
@@ -131,6 +132,19 @@ export function buildBabyCarModel(
     chassisShape.lineTo(-1.6, 0.44);
     chassisShape.lineTo(-2.22, 0.22);
     chassisShape.closePath();
+  } else if (isHondaCity) {
+    // Sleek 3-box Honda City compact sedan profile
+    chassisShape.moveTo(-2.16, 0.05);
+    chassisShape.lineTo(2.16, 0.07);
+    chassisShape.lineTo(2.22, 0.62);
+    chassisShape.lineTo(2.06, 0.74);
+    chassisShape.lineTo(1.24, 0.78);
+    chassisShape.lineTo(0.76, 0.8);
+    chassisShape.lineTo(-0.78, 0.73);
+    chassisShape.lineTo(-1.8, 0.56);
+    chassisShape.lineTo(-2.15, 0.34);
+    chassisShape.lineTo(-2.21, 0.15);
+    chassisShape.closePath();
   } else {
     chassisShape.moveTo(-2.1, 0.04);
     chassisShape.lineTo(2.1, 0.06);
@@ -142,7 +156,7 @@ export function buildBabyCarModel(
     chassisShape.closePath();
   }
 
-  const extrudeWidth = isMonster ? 1.85 : 1.72;
+  const extrudeWidth = isMonster ? 1.85 : isHondaCity ? 1.76 : 1.72;
   const chassisGeo = new THREE.ExtrudeGeometry(chassisShape, {
     depth: extrudeWidth,
     bevelEnabled: true,
@@ -168,7 +182,7 @@ export function buildBabyCarModel(
   bodyGroup.add(underMesh);
 
   // Racing hood stripe / side trim
-  if (!isFiretruck && !isMonster) {
+  if (!isFiretruck && !isMonster && !isHondaCity) {
     const stripeGeo = new THREE.BoxGeometry(0.42, 0.06, 3.85);
     const stripe = new THREE.Mesh(stripeGeo, accentMaterial);
     stripe.position.set(0, chassisClearance + 0.66, -0.1);
@@ -185,10 +199,10 @@ export function buildBabyCarModel(
 
   // Front grille & bumpers
   const frontBumper = new THREE.Mesh(
-    new THREE.BoxGeometry(extrudeWidth + 0.22, 0.18, 0.28),
+    new THREE.BoxGeometry(extrudeWidth + 0.22, isHondaCity ? 0.14 : 0.18, 0.28),
     isMonster || isFiretruck ? chromeMat : darkTrimMat,
   );
-  frontBumper.position.set(0, chassisClearance + 0.15, -2.14);
+  frontBumper.position.set(0, chassisClearance + (isHondaCity ? 0.11 : 0.15), isHondaCity ? -2.2 : -2.14);
   frontBumper.castShadow = castShadow;
   bodyGroup.add(frontBumper);
 
@@ -196,33 +210,131 @@ export function buildBabyCarModel(
     new THREE.BoxGeometry(extrudeWidth + 0.22, 0.2, 0.26),
     darkTrimMat,
   );
-  rearBumper.position.set(0, chassisClearance + 0.18, 2.12);
+  rearBumper.position.set(0, chassisClearance + 0.18, isHondaCity ? 2.18 : 2.12);
   bodyGroup.add(rearBumper);
 
-  // Headlights (rounded toy racer eyes!)
-  const hlGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.14, 16);
-  hlGeo.rotateX(Math.PI / 2);
-  [-0.64, 0.64].forEach((x) => {
-    const hl = new THREE.Mesh(hlGeo, headlightMat);
-    hl.position.set(x, chassisClearance + 0.38, -2.14);
-    bodyGroup.add(hl);
-  });
+  if (isHondaCity) {
+    // Honda Solid-Wing Chrome Grille & Honeycomb Intake
+    const grilleInsert = new THREE.Mesh(
+      new THREE.BoxGeometry(1.16, 0.2, 0.08),
+      darkTrimMat,
+    );
+    grilleInsert.position.set(0, chassisClearance + 0.33, -2.27);
+    bodyGroup.add(grilleInsert);
 
-  // Tail / brake lights
-  const tlGeo = new THREE.BoxGeometry(0.42, 0.14, 0.1);
-  [-0.62, 0.62].forEach((x) => {
-    const tl = new THREE.Mesh(tlGeo, brakeLights);
-    tl.position.set(x, chassisClearance + 0.44, 2.18);
-    bodyGroup.add(tl);
-  });
+    const wingBar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.36, 0.075, 0.09),
+      chromeMat,
+    );
+    wingBar.position.set(0, chassisClearance + 0.43, -2.28);
+    bodyGroup.add(wingBar);
 
-  // Windshield (curved visor frame so baby driver is clearly visible)
+    // Honda "H" emblem on front grille
+    const emblemBack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.04), darkTrimMat);
+    emblemBack.position.set(0, chassisClearance + 0.36, -2.31);
+    const hLeft = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.12, 0.05), chromeMat);
+    hLeft.position.set(-0.055, chassisClearance + 0.36, -2.32);
+    const hRight = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.12, 0.05), chromeMat);
+    hRight.position.set(0.055, chassisClearance + 0.36, -2.32);
+    const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.028, 0.05), chromeMat);
+    hCross.position.set(0, chassisClearance + 0.355, -2.32);
+    bodyGroup.add(emblemBack, hLeft, hRight, hCross);
+
+    // Sleek Angular LED Headlights
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0xe0f2fe,
+      emissiveIntensity: 1.5,
+      roughness: 0.1,
+    });
+    [-0.74, 0.74].forEach((x) => {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.14), darkTrimMat);
+      housing.position.set(x, chassisClearance + 0.42, -2.22);
+      housing.rotation.y = x < 0 ? 0.18 : -0.18;
+      const drl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.075, 0.06), ledMat);
+      drl.position.set(x, chassisClearance + 0.42, -2.27);
+      drl.rotation.y = x < 0 ? 0.18 : -0.18;
+      bodyGroup.add(housing, drl);
+    });
+
+    // Wide Honda City LED Tail-lights + Trunk Chrome Accent
+    [-0.64, 0.64].forEach((x) => {
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.13, 0.1), brakeLights);
+      tl.position.set(x, chassisClearance + 0.49, 2.25);
+      bodyGroup.add(tl);
+    });
+    const rearTrim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.04, 0.05), chromeMat);
+    rearTrim.position.set(0, chassisClearance + 0.53, 2.26);
+    bodyGroup.add(rearTrim);
+
+    // Side skirts, chrome window beltline, door handles & aerodynamic mirrors
+    [-1, 1].forEach((side) => {
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 2.55), darkTrimMat);
+      skirt.position.set(side * (extrudeWidth * 0.5 + 0.08), chassisClearance + 0.08, 0.0);
+      const beltTrim = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 2.15), chromeMat);
+      beltTrim.position.set(side * (extrudeWidth * 0.5 + 0.11), chassisClearance + 0.78, 0.05);
+      const handleFront = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.22), chromeMat);
+      handleFront.position.set(side * (extrudeWidth * 0.5 + 0.13), chassisClearance + 0.62, -0.22);
+      const handleRear = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.22), chromeMat);
+      handleRear.position.set(side * (extrudeWidth * 0.5 + 0.13), chassisClearance + 0.62, 0.58);
+
+      const mirrorStalk = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.08), darkTrimMat);
+      mirrorStalk.position.set(side * 0.98, chassisClearance + 0.83, -0.62);
+      const mirrorCap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.16), paintMaterial);
+      mirrorCap.position.set(side * 1.07, chassisClearance + 0.87, -0.6);
+      bodyGroup.add(skirt, beltTrim, handleFront, handleRear, mirrorStalk, mirrorCap);
+    });
+
+    // Sleek Sedan A-Pillars, Side Roof Rails & C-Pillars (open panoramic top so driver stays crisp)
+    [-0.78, 0.78].forEach((px) => {
+      const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.74, 0.095), darkTrimMat);
+      aPillar.position.set(px, chassisClearance + 1.06, -0.58);
+      aPillar.rotation.x = -0.58;
+
+      const roofRail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 1.05), paintMaterial);
+      roofRail.position.set(px, chassisClearance + 1.36, 0.16);
+
+      const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.78, 0.11), paintMaterial);
+      cPillar.position.set(px, chassisClearance + 1.08, 1.0);
+      cPillar.rotation.x = 0.74;
+      bodyGroup.add(aPillar, roofRail, cPillar);
+    });
+    const headerBar = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.075, 0.14), paintMaterial);
+    headerBar.position.set(0, chassisClearance + 1.35, -0.34);
+    bodyGroup.add(headerBar);
+
+    // Subtle Sporty RS Trunk Lip Spoiler
+    const rsLip = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.08, 0.22), darkTrimMat);
+    rsLip.position.set(0, chassisClearance + 0.85, 2.1);
+    rsLip.rotation.x = -0.14;
+    rsLip.castShadow = castShadow;
+    bodyGroup.add(rsLip);
+  } else {
+    // Headlights (rounded toy racer eyes!)
+    const hlGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.14, 16);
+    hlGeo.rotateX(Math.PI / 2);
+    [-0.64, 0.64].forEach((x) => {
+      const hl = new THREE.Mesh(hlGeo, headlightMat);
+      hl.position.set(x, chassisClearance + 0.38, -2.14);
+      bodyGroup.add(hl);
+    });
+
+    // Tail / brake lights
+    const tlGeo = new THREE.BoxGeometry(0.42, 0.14, 0.1);
+    [-0.62, 0.62].forEach((x) => {
+      const tl = new THREE.Mesh(tlGeo, brakeLights);
+      tl.position.set(x, chassisClearance + 0.44, 2.18);
+      bodyGroup.add(tl);
+    });
+  }
+
+  // Windshield (curved visor frame so driver is clearly visible)
   const windshield = new THREE.Mesh(
-    new THREE.BoxGeometry(1.48, 0.44, 0.12),
+    new THREE.BoxGeometry(isHondaCity ? 1.52 : 1.48, isHondaCity ? 0.56 : 0.44, 0.1),
     glassMat,
   );
-  windshield.position.set(0, chassisClearance + 0.88, -0.78);
-  windshield.rotation.x = -0.52;
+  windshield.position.set(0, chassisClearance + (isHondaCity ? 0.99 : 0.88), isHondaCity ? -0.62 : -0.78);
+  windshield.rotation.x = isHondaCity ? -0.62 : -0.52;
   bodyGroup.add(windshield);
 
   // Cockpit interior tub
@@ -357,7 +469,7 @@ export function buildBabyCarModel(
   bodyGroup.add(steeringWheel);
 
   // ==============================================================
-  // ADORABLE 3D BABY DRIVER
+  // 3D DRIVER (Stylish Racer for Honda City / Baby Driver for others)
   // ==============================================================
   const driverGroup = new THREE.Group();
   driverGroup.position.set(0, chassisClearance + 0.52, 0.08);
@@ -365,12 +477,12 @@ export function buildBabyCarModel(
 
   const suitMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(spec.driverSuitColor),
-    roughness: 0.65,
-    metalness: 0.05,
+    roughness: isHondaCity ? 0.48 : 0.65,
+    metalness: isHondaCity ? 0.15 : 0.05,
   });
   const skinMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(spec.skinTone),
-    roughness: 0.55,
+    roughness: 0.52,
     metalness: 0.02,
   });
   const helmetMat = new THREE.MeshPhysicalMaterial({
@@ -380,26 +492,43 @@ export function buildBabyCarModel(
     clearcoat: 1.0,
   });
 
-  // Baby torso
+  // Torso
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.28, 6, 14), suitMat);
   torso.position.y = 0.24;
   torso.castShadow = castShadow;
   driverGroup.add(torso);
 
-  // White racing collar
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.05, 8, 16), accentMaterial);
+  // Racing collar / jacket lapel
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.2, 0.05, 8, 16),
+    isHondaCity ? helmetMat : accentMaterial,
+  );
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 0.44;
   driverGroup.add(collar);
 
+  if (isHondaCity) {
+    // Crisp white inner tee zipper strip on racing jacket
+    const jacketStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.34, 0.1),
+      accentMaterial,
+    );
+    jacketStripe.position.set(0, 0.26, -0.24);
+    driverGroup.add(jacketStripe);
+  }
+
   // Arms reaching forward toward steering wheel
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
   const makeArm = (side: -1 | 1) => {
     const armPivot = new THREE.Group();
     armPivot.position.set(side * 0.28, 0.36, 0);
     const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.28, 5, 10), suitMat);
     sleeve.rotation.x = Math.PI / 2.3;
     sleeve.position.set(-side * 0.06, -0.02, -0.18);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), skinMat);
+    const hand = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 12, 12),
+      isHondaCity ? gloveMat : skinMat,
+    );
     hand.position.set(-side * 0.1, -0.04, -0.38);
     armPivot.add(sleeve, hand);
     driverGroup.add(armPivot);
@@ -408,86 +537,175 @@ export function buildBabyCarModel(
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
 
-  // Baby Head Group (for cute head turns & celebration bounce)
+  // Driver Head Group (for head turns & celebration bounce)
   const driverHead = new THREE.Group();
   driverHead.position.set(0, 0.68, -0.02);
   driverGroup.add(driverHead);
 
-  // Chubby head sphere
   const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 18), skinMat);
+  if (isHondaCity) {
+    headSphere.scale.set(0.94, 1.02, 0.96);
+  }
   headSphere.castShadow = castShadow;
   driverHead.add(headSphere);
 
-  // Rosy cheeks
-  const cheekMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.6 });
-  [-0.18, 0.18].forEach((cx) => {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), cheekMat);
-    cheek.scale.set(1.1, 0.7, 0.5);
-    cheek.position.set(cx, -0.04, -0.3);
-    driverHead.add(cheek);
-  });
+  if (isHondaCity) {
+    // Stylish Hair + Cool Reflective Sport Sunglasses + Backwards Snapback Racing Cap
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55 });
+    const hairBase = new THREE.Mesh(
+      new THREE.SphereGeometry(0.352, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      hairMat,
+    );
+    hairBase.position.y = 0.03;
+    hairBase.rotation.x = 0.16;
+    driverHead.add(hairBase);
 
-  // Glossy baby eyes with bright white catchlights
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
-  const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  [-0.12, 0.12].forEach((ex) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeMat);
-    eye.position.set(ex, 0.04, -0.31);
-    const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), catchMat);
-    catchlight.position.set(ex - 0.015, 0.06, -0.355);
-    driverHead.add(eye, catchlight);
-  });
+    // Swept stylish front hair quiff peeking out front
+    const quiff = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.2), hairMat);
+    quiff.position.set(0.02, 0.22, -0.25);
+    quiff.rotation.x = -0.35;
+    quiff.rotation.z = -0.14;
+    driverHead.add(quiff);
 
-  // Cute button nose & happy grin
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
-  nose.position.set(0, -0.01, -0.34);
-  driverHead.add(nose);
+    // Expressive eyebrows
+    [-0.12, 0.12].forEach((bx) => {
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.03), hairMat);
+      brow.position.set(bx, 0.12, -0.32);
+      brow.rotation.z = bx < 0 ? 0.12 : -0.12;
+      driverHead.add(brow);
+    });
 
-  const smile = new THREE.Mesh(
-    new THREE.TorusGeometry(0.075, 0.018, 8, 14, Math.PI),
-    new THREE.MeshBasicMaterial({ color: 0xbe123c }),
-  );
-  smile.rotation.z = Math.PI;
-  smile.position.set(0, -0.07, -0.325);
-  driverHead.add(smile);
+    // Cool Wraparound Sport Sunglasses
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.5 });
+    const shadeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0284c7,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.25,
+      metalness: 0.85,
+      roughness: 0.08,
+      clearcoat: 1.0,
+    });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.028, 0.04), frameMat);
+    bridge.position.set(0, 0.055, -0.355);
+    driverHead.add(bridge);
 
-  // Racing Helmet dome + brim + goggles
-  const helmetShell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.385, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.62),
-    helmetMat,
-  );
-  helmetShell.position.y = 0.04;
-  helmetShell.rotation.x = 0.18;
-  helmetShell.castShadow = castShadow;
-  driverHead.add(helmetShell);
+    [-0.125, 0.125].forEach((gx) => {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.095, 0.045), frameMat);
+      frame.position.set(gx, 0.04, -0.345);
+      frame.rotation.y = gx < 0 ? 0.18 : -0.18;
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.072, 0.052), shadeMat);
+      lens.position.set(gx, 0.04, -0.35);
+      lens.rotation.y = gx < 0 ? 0.18 : -0.18;
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.28), frameMat);
+      temple.position.set(gx * 2.1, 0.05, -0.2);
+      driverHead.add(frame, lens, temple);
+    });
 
-  // Helmet racing stripe
-  const hStripe = new THREE.Mesh(
-    new THREE.TorusGeometry(0.388, 0.035, 8, 22, Math.PI * 0.9),
-    accentMaterial,
-  );
-  hStripe.rotation.y = Math.PI / 2;
-  hStripe.rotation.x = 0.18;
-  hStripe.position.y = 0.04;
-  driverHead.add(hStripe);
+    // Nose & confident smirk/smile
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), skinMat);
+    nose.position.set(0, -0.02, -0.335);
+    driverHead.add(nose);
 
-  // Cute raised racing goggles on helmet forehead
-  const goggleFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 });
-  const goggleLensMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
-    metalness: 0.2,
-    roughness: 0.05,
-    clearcoat: 1.0,
-  });
-  [-0.13, 0.13].forEach((gx) => {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.06, 16), goggleFrameMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(gx, 0.2, -0.32);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.07, 14), goggleLensMat);
-    lens.rotation.x = Math.PI / 2;
-    lens.position.set(gx, 0.2, -0.325);
-    driverHead.add(ring, lens);
-  });
+    const smile = new THREE.Mesh(
+      new THREE.TorusGeometry(0.078, 0.018, 8, 14, Math.PI * 0.9),
+      new THREE.MeshBasicMaterial({ color: 0x9f1239 }),
+    );
+    smile.rotation.z = Math.PI + 0.1;
+    smile.position.set(0, -0.09, -0.318);
+    driverHead.add(smile);
+
+    // Stylish Backwards Snapback Cap (customizable via helmetMat!)
+    const capCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.365, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      helmetMat,
+    );
+    capCrown.position.set(0, 0.07, 0.02);
+    capCrown.rotation.x = 0.22;
+    capCrown.castShadow = castShadow;
+    driverHead.add(capCrown);
+
+    const capBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.035, 16), helmetMat);
+    capBrim.scale.set(1.0, 1.0, 0.9);
+    capBrim.position.set(0, 0.07, 0.36);
+    capBrim.rotation.x = 0.24;
+    driverHead.add(capBrim);
+
+    const capEmblem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.04), darkTrimMat);
+    capEmblem.position.set(0, 0.18, -0.32);
+    capEmblem.rotation.x = -0.28;
+    driverHead.add(capEmblem);
+  } else {
+    // Rosy cheeks
+    const cheekMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.6 });
+    [-0.18, 0.18].forEach((cx) => {
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), cheekMat);
+      cheek.scale.set(1.1, 0.7, 0.5);
+      cheek.position.set(cx, -0.04, -0.3);
+      driverHead.add(cheek);
+    });
+
+    // Glossy baby eyes with bright white catchlights
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
+    const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    [-0.12, 0.12].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), eyeMat);
+      eye.position.set(ex, 0.04, -0.31);
+      const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), catchMat);
+      catchlight.position.set(ex - 0.015, 0.06, -0.355);
+      driverHead.add(eye, catchlight);
+    });
+
+    // Cute button nose & happy grin
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
+    nose.position.set(0, -0.01, -0.34);
+    driverHead.add(nose);
+
+    const smile = new THREE.Mesh(
+      new THREE.TorusGeometry(0.075, 0.018, 8, 14, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0xbe123c }),
+    );
+    smile.rotation.z = Math.PI;
+    smile.position.set(0, -0.07, -0.325);
+    driverHead.add(smile);
+
+    // Racing Helmet dome + brim + goggles
+    const helmetShell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.385, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      helmetMat,
+    );
+    helmetShell.position.y = 0.04;
+    helmetShell.rotation.x = 0.18;
+    helmetShell.castShadow = castShadow;
+    driverHead.add(helmetShell);
+
+    // Helmet racing stripe
+    const hStripe = new THREE.Mesh(
+      new THREE.TorusGeometry(0.388, 0.035, 8, 22, Math.PI * 0.9),
+      accentMaterial,
+    );
+    hStripe.rotation.y = Math.PI / 2;
+    hStripe.rotation.x = 0.18;
+    hStripe.position.y = 0.04;
+    driverHead.add(hStripe);
+
+    // Cute raised racing goggles on helmet forehead
+    const goggleFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 });
+    const goggleLensMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      metalness: 0.2,
+      roughness: 0.05,
+      clearcoat: 1.0,
+    });
+    [-0.13, 0.13].forEach((gx) => {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.06, 16), goggleFrameMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(gx, 0.2, -0.32);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.07, 14), goggleLensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(gx, 0.2, -0.325);
+      driverHead.add(ring, lens);
+    });
+  }
 
   // ==============================================================
   // 4 DETAILED WHEELS (with steer pivots on front pair)
@@ -498,14 +716,19 @@ export function buildBabyCarModel(
     metalness: 0.05,
   });
   const rimMat = new THREE.MeshStandardMaterial({
-    color: isGolden ? 0xfacc15 : 0xe2e8f0,
+    color: isGolden ? 0xfacc15 : isHondaCity ? 0xd1d5db : 0xe2e8f0,
     metalness: 0.88,
-    roughness: 0.18,
+    roughness: isHondaCity ? 0.14 : 0.18,
   });
 
   const tireGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, wheelWidth, 24);
   tireGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(wheelRadius * 0.6, wheelRadius * 0.6, wheelWidth + 0.02, 16);
+  const rimGeo = new THREE.CylinderGeometry(
+    wheelRadius * (isHondaCity ? 0.66 : 0.6),
+    wheelRadius * (isHondaCity ? 0.66 : 0.6),
+    wheelWidth + 0.02,
+    18,
+  );
   rimGeo.rotateZ(Math.PI / 2);
   const hubGeo = new THREE.CylinderGeometry(wheelRadius * 0.22, wheelRadius * 0.22, wheelWidth + 0.06, 12);
   hubGeo.rotateZ(Math.PI / 2);
@@ -530,17 +753,33 @@ export function buildBabyCarModel(
     const tire = new THREE.Mesh(tireGeo, tireMat);
     tire.castShadow = castShadow;
     const rimMesh = new THREE.Mesh(rimGeo, rimMat);
-    const hubMesh = new THREE.Mesh(hubGeo, paintMaterial);
-    // Spoke cross for visible rotation spin
-    const spokeA = new THREE.Mesh(
-      new THREE.BoxGeometry(wheelWidth + 0.04, wheelRadius * 1.05, 0.08),
-      darkTrimMat,
-    );
-    const spokeB = new THREE.Mesh(
-      new THREE.BoxGeometry(wheelWidth + 0.04, 0.08, wheelRadius * 1.05),
-      darkTrimMat,
-    );
-    spinGroup.add(tire, rimMesh, hubMesh, spokeA, spokeB);
+    const hubMesh = new THREE.Mesh(hubGeo, isHondaCity ? chromeMat : paintMaterial);
+    spinGroup.add(tire, rimMesh, hubMesh);
+
+    if (isHondaCity) {
+      // Sporty 5-spoke RS alloy rim pattern
+      for (let s = 0; s < 5; s++) {
+        const spoke = new THREE.Mesh(
+          new THREE.BoxGeometry(wheelWidth + 0.04, wheelRadius * 0.54, 0.065),
+          darkTrimMat,
+        );
+        const angle = (s * Math.PI * 2) / 5;
+        spoke.rotation.x = angle;
+        spoke.position.set(0, Math.cos(angle) * wheelRadius * 0.3, Math.sin(angle) * wheelRadius * 0.3);
+        spinGroup.add(spoke);
+      }
+    } else {
+      // Spoke cross for visible rotation spin
+      const spokeA = new THREE.Mesh(
+        new THREE.BoxGeometry(wheelWidth + 0.04, wheelRadius * 1.05, 0.08),
+        darkTrimMat,
+      );
+      const spokeB = new THREE.Mesh(
+        new THREE.BoxGeometry(wheelWidth + 0.04, 0.08, wheelRadius * 1.05),
+        darkTrimMat,
+      );
+      spinGroup.add(spokeA, spokeB);
+    }
     pivot.add(spinGroup);
 
     wheels.push(spinGroup);

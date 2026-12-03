@@ -302,19 +302,23 @@ export const SettingsModal: React.FC<{
         </div>
 
         <div>
-          <div className="text-xs font-semibold text-slate-300 mb-1.5">On-Screen Touch Buttons</div>
+          <div className="text-xs font-semibold text-slate-300 mb-1.5">On-Screen Drive Buttons</div>
           <div className="grid grid-cols-3 gap-2">
-            {(['auto', 'always', 'off'] as const).map((opt) => (
+            {([
+              { id: 'always', label: 'Always On' },
+              { id: 'auto', label: 'Touch Only' },
+              { id: 'off', label: 'Off' },
+            ] as const).map((opt) => (
               <button
-                key={opt}
-                onClick={() => onChangeControls({ ...controls, showTouchControls: opt })}
-                className={`py-2 rounded-xl text-xs font-bold capitalize border ${
-                  controls.showTouchControls === opt
+                key={opt.id}
+                onClick={() => onChangeControls({ ...controls, showTouchControls: opt.id })}
+                className={`py-2 rounded-xl text-xs font-bold border ${
+                  controls.showTouchControls === opt.id
                     ? 'bg-sky-500 border-sky-300 text-slate-950'
                     : 'bg-slate-950 border-slate-800 text-slate-300'
                 }`}
               >
-                {opt}
+                {opt.label}
               </button>
             ))}
           </div>

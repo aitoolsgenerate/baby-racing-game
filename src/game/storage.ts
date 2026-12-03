@@ -13,9 +13,9 @@ export function getTodayKey(): string {
 
 export const DEFAULT_SAVE_DATA: SaveData = {
   coins: 200,
-  unlockedCars: ['red_super', 'blue_sports'],
+  unlockedCars: ['honda_city_black', 'red_super', 'blue_sports'],
   unlockedTracks: ['baby_city', 'cartoon_jungle'],
-  selectedCarId: 'red_super',
+  selectedCarId: 'honda_city_black',
   selectedTrackId: 'baby_city',
   customCarColors: {},
   customHelmetColors: {},
@@ -31,8 +31,11 @@ export const DEFAULT_SAVE_DATA: SaveData = {
     sfxVolume: 0.8,
   },
   controls: {
-    showTouchControls: 'auto',
+    showTouchControls: 'always',
     cameraDistance: 'medium',
+    controlsDefaultedV2: true,
+    hondaCityDefaulted: true,
+    whiteHelmetDefaulted: true,
   },
 };
 
@@ -41,21 +44,50 @@ export function loadSaveData(): SaveData {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_SAVE_DATA);
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const migratedControls = {
+      ...DEFAULT_SAVE_DATA.controls,
+      ...(parsed.controls ?? {}),
+    };
+    if (!parsed.controls?.controlsDefaultedV2) {
+      migratedControls.showTouchControls = 'always';
+      migratedControls.controlsDefaultedV2 = true;
+    }
+
+    const baseUnlockedCars =
+      Array.isArray(parsed.unlockedCars) && parsed.unlockedCars.length > 0
+        ? [...parsed.unlockedCars]
+        : [...DEFAULT_SAVE_DATA.unlockedCars];
+    if (!baseUnlockedCars.includes('honda_city_black')) {
+      baseUnlockedCars.unshift('honda_city_black');
+    }
+
+    let selectedCarId = parsed.selectedCarId ?? 'honda_city_black';
+    if (!parsed.controls?.hondaCityDefaulted) {
+      selectedCarId = 'honda_city_black';
+      migratedControls.hondaCityDefaulted = true;
+    }
+
+    const customHelmetColors = { ...(parsed.customHelmetColors ?? {}) };
+    if (!parsed.controls?.whiteHelmetDefaulted) {
+      if (selectedCarId === 'honda_city_black') {
+        delete customHelmetColors['honda_city_black'];
+      } else {
+        customHelmetColors[selectedCarId] = '#ffffff';
+      }
+      migratedControls.whiteHelmetDefaulted = true;
+    }
+
     return {
       ...structuredClone(DEFAULT_SAVE_DATA),
       ...parsed,
+      selectedCarId,
+      customHelmetColors,
       audio: {
         ...DEFAULT_SAVE_DATA.audio,
         ...(parsed.audio ?? {}),
       },
-      controls: {
-        ...DEFAULT_SAVE_DATA.controls,
-        ...(parsed.controls ?? {}),
-      },
-      unlockedCars:
-        Array.isArray(parsed.unlockedCars) && parsed.unlockedCars.length > 0
-          ? parsed.unlockedCars
-          : [...DEFAULT_SAVE_DATA.unlockedCars],
+      controls: migratedControls,
+      unlockedCars: baseUnlockedCars,
       unlockedTracks:
         Array.isArray(parsed.unlockedTracks) && parsed.unlockedTracks.length > 0
           ? (parsed.unlockedTracks as TrackId[])
