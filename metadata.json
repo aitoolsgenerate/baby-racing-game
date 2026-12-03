@@ -1,0 +1,6 @@
+{
+  "name": "Baby Racing Adventure 3D",
+  "description": "A complete 3D cartoon baby car racing game with 10 unlockable cars, 5 colorful worlds, 5 game modes, AI opponents, drifting, nitro boosts, and custom garage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
